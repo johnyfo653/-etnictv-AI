@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Účetnictví AI – Roman F. Apps</title>
+<style>
+:root{
+ --modra:#007aff;
+ --tyrkys:#2dd4bf;
+ --pozadi:#f6f8fb;
+ --bila:#ffffff;
+ --seda:#e0e4e8;
+ --text:#1f2937;
+}
+body{
+ font-family:"Inter","Segoe UI",Arial,sans-serif;
+ background:var(--pozadi);color:var(--text);
+ margin:0;display:flex;height:100vh;overflow:hidden;
+}
+/* Levé menu */
+.sidebar{
+ width:230px;
+ background:linear-gradient(180deg,var(--modra),#4facfe);
+ color:#fff;display:flex;flex-direction:column;
+ justify-content:space-between;box-shadow:3px 0 10px rgba(0,0,0,0.1);
+}
+.sidebar h2{text-align:center;font-weight:700;font-size:18px;margin:20px 0 10px;}
+.menu{display:flex;flex-direction:column;gap:6px;padding:0 12px;}
+.menu button{
+ background:rgba(255,255,255,0.15);color:#fff;border:none;text-align:left;
+ padding:10px 14px;border-radius:6px;font-size:14px;cursor:pointer;transition:0.2s;
+}
+.menu button:hover{background:rgba(255,255,255,0.3);}
+.menu button.active{background:#fff;color:var(--modra);font-weight:600;}
+/* Hlavní část */
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden;position:relative;}
+.topbar{
+ height:50px;background:linear-gradient(90deg,var(--bila),#f0faff);
+ border-bottom:1px solid var(--seda);
+ display:flex;align-items:center;justify-content:space-between;
+ padding:0 20px;font-weight:500;color:#333;
+}
+#mainContent{
+ flex:1;padding:25px 30px;overflow-y:auto;
+ position:absolute;width:100%;top:50px;
+ transition:transform 0.4s ease,opacity 0.4s ease;
+}
+.slideOutLeft{transform:translateX(-40px);opacity:0;}
+.slideInRight{transform:translateX(0);opacity:1;}
+.card{
+ background:var(--bila);border:1px solid #e3e7ec;border-radius:10px;
+ padding:20px;margin-bottom:20px;box-shadow:0 2px 5px rgba(0,0,0,0.05);
+}
+.card h3{margin-top:0;color:var(--modra);}
+.table{width:100%;border-collapse:collapse;margin-bottom:15px;}
+.table th{
+ background:#f0f7ff;color:#333;text-align:left;
+ padding:8px 10px;border-bottom:1px solid #dbe3ef;
+}
+.table td{padding:8px 10px;border-bottom:1px solid #f1f5f9;}
+.table tr:hover{background:#f9fbff;}
+.btnPrimary{
+ background:linear-gradient(135deg,var(--modra),var(--tyrkys));
+ color:#fff;border:none;border-radius:8px;padding:8px 14px;
+ cursor:pointer;font-weight:500;transition:0.2s;
+}
+.btnPrimary:hover{filter:brightness(1.15);}
+/* Chat panel */
+.chat{
+ width:320px;background:var(--bila);border-left:1px solid var(--seda);
+ display:flex;flex-direction:column;justify-content:space-between;
+}
+.chatHeader{
+ padding:10px;border-bottom:1px solid var(--seda);
+ background:linear-gradient(90deg,#f0faff,#e0f7ff);
+ color:var(--modra);font-weight:600;text-align:center;
+}
+#chatWindow{flex:1;padding:10px;overflow-y:auto;font-size:13px;}
+#chatInput{
+ border:1px solid var(--seda);border-radius:6px;margin:10px;
+ padding:6px 10px;font-size:13px;width:calc(100%-22px);
+}
+@media(max-width:900px){.chat{display:none;}.sidebar{width:190px;}}
+</style>
+</head>
+<body>
+ <div class="sidebar">
+  <h2>Účetnictví AI</h2>
+  <div class="menu">
+   <button data-page="prehled" class="active">🏠 Přehled</button>
+   <button data-page="uctovaosnova">📘 Účtová osnova</button>
+   <button data-page="denik">📗 Účetní deník</button>
+   <button data-page="hlavnokniha">📒 Hlavní kniha</button>
+   <button data-page="faktury">🧾 Faktury</button>
+   <button data-page="mzdy">👨‍💼 Mzdy</button>
+   <button data-page="sklad">📦 Sklad</button>
+   <button data-page="dph">💰 DPH</button>
+   <button data-page="budget">📊 Rozpočet</button>
+   <button data-page="reports">🧮 Reporty</button>
+   <button data-page="nastaveni">⚙️ Nastavení</button>
+  </div>
+  <div style="text-align:center;padding:10px 0;font-size:12px;">© Roman F. Apps</div>
+ </div>
+
+ <div class="main">
+  <div class="topbar">
+   <span id="userName">Účetní AI – Přehled</span>
+   <span id="currentFirm">Firma A s.r.o.</span>
+  </div>
+  <div id="mainContent"></div>
+ </div>
+
+ <div class="chat">
+  <div class="chatHeader">💬 AI Asistent</div>
+  <div id="chatWindow"></div>
+  <input id="chatInput" placeholder="Zadej dotaz účetnímu asistentovi...">
+ </div><script>
+// ========================== ÚČETNICTVÍ AI – LOGIKA ==========================
+let app = JSON.parse(localStorage.getItem("uctoAI2025")) || {
+  ucty:[
+    {cislo:"211",nazev:"Pokladna",typ:"Aktiva"},
+    {cislo:"311",nazev:"Odběratelé",typ:"Aktiva"},
+    {cislo:"321",nazev:"Dodavatelé",typ:"Pasiva"},
+    {cislo:"602",nazev:"Tržby",typ:"Výnosy"},
+    {cislo:"501",nazev:"Náklady na zboží",typ:"Náklady"}
+  ],
+  denik:[],
+  faktury:[],
+  mzdy:[],
+  sklad:[],
+  rozpocty:[],
+  openaiKey:""
+};
+function saveApp(){ localStorage.setItem("uctoAI2025",JSON.stringify(app)); }
+
+// ---------------------- OBSAH SEKCE PŘEHLED ----------------------
+function renderPrehled(){
+  return `
+  <div class="card">
+   <h3>🏠 Přehled</h3>
+   <p>Souhrn účetních modulů: účtová osnova, deník, hlavní kniha, faktury, mzdy, sklad, rozpočet a DPH.</p>
+   <ul>
+     <li>📘 Účtová osnova: ${app.ucty.length} účtů</li>
+     <li>📗 Zápisy v deníku: ${app.denik.length}</li>
+     <li>🧾 Faktury: ${app.faktury.length}</li>
+     <li>👨‍💼 Zaměstnanci: ${app.mzdy.length}</li>
+     <li>📦 Položky skladu: ${app.sklad.length}</li>
+   </ul>
+  </div>`;
+}
+
+// ---------------------- NAVIGACE A PŘECHODY ----------------------
+const main = document.getElementById("mainContent");
+function loadPage(page){
+  document.querySelectorAll(".menu button").forEach(b=>b.classList.remove("active"));
+  const btn=document.querySelector(`.menu button[data-page='${page}']`);
+  if(btn)btn.classList.add("active");
+  document.getElementById("userName").textContent="Účetní AI – "+btn.textContent.replace(/^[^a-zA-Z]+/,'');
+  main.classList.add("slideOutLeft");
+  setTimeout(()=>{
+    if(page==="prehled") main.innerHTML=renderPrehled();
+    else if(page==="uctovaosnova") main.innerHTML=renderOsnova();
+    else if(page==="denik") main.innerHTML=renderDenik();
+    else if(page==="hlavnokniha") main.innerHTML=renderKniha();
+    else if(page==="faktury") main.innerHTML=renderFaktury();
+    else if(page==="mzdy") main.innerHTML=renderMzdy();
+    else if(page==="sklad") main.innerHTML=renderSklad();
+    else if(page==="budget") main.innerHTML=renderRozpocet();
+    else if(page==="dph") main.innerHTML=renderDPH();
+    else if(page==="reports") main.innerHTML=renderReporty();
+    else if(page==="nastaveni") main.innerHTML=renderNastaveni();
+    else main.innerHTML=renderPrehled();
+    main.classList.remove("slideOutLeft");
+    main.classList.add("slideInRight");
+    setTimeout(()=>main.classList.remove("slideInRight"),400);
+  },300);
+}
+document.querySelectorAll(".menu button").forEach(btn=>{
+  btn.addEventListener("click",()=>loadPage(btn.dataset.page));
+});
+loadPage("prehled");
+
+// ---------------------- CHAT PANEL ----------------------
+function appendChat(sender,msg){
+  const chat=document.getElementById("chatWindow");
+  const p=document.createElement("p");
+  p.innerHTML=`<b>${sender}:</b> ${msg}`;
+  chat.appendChild(p);
+  chat.scrollTop=chat.scrollHeight;
+}
+document.getElementById("chatInput").addEventListener("keydown",e=>{
+  if(e.key==="Enter"&&e.target.value.trim()!==""){
+    appendChat("👤",e.target.value);
+    const input=e.target.value;
+    e.target.value="";
+    if(input.toLowerCase().includes("faktura")) appendChat("AI","🧾 Chceš vytvořit novou fakturu?");
+    else if(input.toLowerCase().includes("mzda")) appendChat("AI","👨‍💼 Můžu ti ukázat mzdy zaměstnanců.");
+    else appendChat("AI","Zpracovávám dotaz...");
+  }
+});
+</script><script>
+// ---------- ÚČTOVÁ OSNOVA ----------
+function renderOsnova(){
+  let html = `<div class="card"><h3>📘 Účtová osnova</h3>
+  <table class="table"><tr><th>Číslo</th><th>Název</th><th>Typ</th><th>Akce</th></tr>`;
+  app.ucty.forEach((u,i)=>{
+    html += `<tr>
+      <td>${u.cislo}</td>
+      <td>${u.nazev}</td>
+      <td>${u.typ}</td>
+      <td>
+        <button class="btnPrimary" onclick="editUcet(${i})">✏️</button>
+        <button class="btnPrimary" style="background:#ff3b30" onclick="delUcet(${i})">🗑️</button>
+      </td>
+    </tr>`;
+  });
+  html += `</table><button class="btnPrimary" onclick="addUcet()">➕ Přidat účet</button></div>`;
+  return html;
+}
+function addUcet(){
+  const cislo=prompt("Číslo účtu:"); if(!cislo)return;
+  const nazev=prompt("Název účtu:","Nový účet")||"Nový účet";
+  const typ=prompt("Typ (Aktiva, Pasiva, Výnosy, Náklady):","Aktiva")||"Aktiva";
+  app.ucty.push({cislo,nazev,typ}); saveApp(); loadPage("uctovaosnova");
+}
+function editUcet(i){
+  const u=app.ucty[i];
+  u.nazev=prompt("Název účtu:",u.nazev)||u.nazev;
+  u.typ=prompt("Typ:",u.typ)||u.typ;
+  saveApp(); loadPage("uctovaosnova");
+}
+function delUcet(i){
+  if(confirm("Opravdu smazat účet?")){
+    app.ucty.splice(i,1); saveApp(); loadPage("uctovaosnova");
+  }
+}
+
+// ---------- ÚČETNÍ DENÍK (MD/Dal) ----------
+function renderDenik(){
+  let html=`<div class="card"><h3>📗 Účetní deník</h3>
+  <table class="table"><tr>
+    <th>Datum</th><th>Doklad</th><th>Text</th><th>MD</th><th>Dal</th><th>Částka</th>
+  </tr>`;
+  app.denik.forEach((z,i)=>{
+    html+=`<tr>
+      <td>${z.datum}</td><td>${z.doklad}</td><td>${z.text}</td>
+      <td>${z.md}</td><td>${z.dal}</td><td>${z.castka.toLocaleString()} Kč</td>
+    </tr>`;
+  });
+  html+=`</table><button class="btnPrimary" onclick="addDenik()">➕ Nový zápis</button></div>`;
+  return html;
+}
+function addDenik(){
+  const datum=prompt("Datum:","1. 1. 2025");
+  const doklad=prompt("Číslo dokladu:","001");
+  const text=prompt("Popis:","Prodej zboží");
+  const md=prompt("Účet MD:","311");
+  const dal=prompt("Účet Dal:","602");
+  const castka=parseFloat(prompt("Částka:","1000"))||0;
+  app.denik.push({datum,doklad,text,md,dal,castka});
+  saveApp(); loadPage("denik");
+}
+
+// ---------- HLAVNÍ KNIHA + PDF EXPORT ----------
+function renderKniha(){
+  const ucty={};
+  app.ucty.forEach(u=>ucty[u.cislo]={nazev:u.nazev,md:0,dal:0});
+  app.denik.forEach(z=>{
+    if(ucty[z.md]) ucty[z.md].md+=z.castka;
+    if(ucty[z.dal]) ucty[z.dal].dal+=z.castka;
+  });
+  let html=`<div class="card"><h3>📒 Hlavní kniha</h3>
+  <table class="table"><tr><th>Účet</th><th>MD</th><th>Dal</th><th>Zůstatek</th></tr>`;
+  Object.keys(ucty).forEach(k=>{
+    const u=ucty[k]; const zust=u.md-u.dal;
+    html+=`<tr>
+      <td>${k} – ${u.nazev}</td>
+      <td>${u.md.toLocaleString()}</td>
+      <td>${u.dal.toLocaleString()}</td>
+      <td><b>${zust.toLocaleString()}</b></td>
+    </tr>`;
+  });
+  html+=`</table>
+    <button class="btnPrimary" onclick="exportKnihaPDF()">📄 Export PDF</button>
+  </div>`;
+  return html;
+}
+
+// ---------- EXPORT DO PDF (jsPDF) ----------
+function exportKnihaPDF(){
+  if(!window.jspdf){
+    const s=document.createElement("script");
+    s.src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js";
+    s.onload=exportKnihaPDF;
+    document.body.appendChild(s);
+    return;
+  }
+  const {jsPDF}=window.jspdf;
+  const doc=new jsPDF({orientation:"portrait",unit:"mm",format:"a4"});
+  doc.setFont("helvetica","bold"); doc.setFontSize(16);
+  doc.text("Hlavní kniha – Roman F. Apps",15,20);
+  doc.setFontSize(11);
+  doc.text(`Datum: ${new Date().toLocaleDateString()}`,15,28);
+  doc.line(10,32,200,32);
+
+  let y=40;
+  doc.setFont("helvetica","bold");
+  doc.text("Účet",15,y); doc.text("MD",90,y); doc.text("Dal",120,y); doc.text("Zůstatek",160,y);
+  doc.setFont("helvetica","normal"); y+=6;
+
+  app.ucty.forEach(u=>{
+    const md=app.denik.filter(z=>z.md===u.cislo).reduce((a,b)=>a+b.castka,0);
+    const dal=app.denik.filter(z=>z.dal===u.cislo).reduce((a,b)=>a+b.castka,0);
+    const zust=md-dal;
+    doc.text(`${u.cislo} – ${u.nazev}`,15,y);
+    doc.text(md.toLocaleString(),90,y);
+    doc.text(dal.toLocaleString(),120,y);
+    doc.text(zust.toLocaleString(),160,y);
+    y+=6;
+    if(y>270){doc.addPage(); y=20;}
+  });
+
+  doc.line(10,y,200,y);
+  y+=10;
+  doc.text("Vygenerováno aplikací Účetnictví AI – Roman F. Apps",15,y);
+  doc.save(`Hlavni_kniha_${new Date().getFullYear()}.pdf`);
+  appendChat("AI","📄 PDF hlavní knihy bylo vygenerováno.");
+}
+</script><script>
+// ---------- FAKTURY ----------
+function renderFaktury(){
+  let html=`<div class="card"><h3>🧾 Faktury</h3>
+  <table class="table"><tr><th>Číslo</th><th>Datum</th><th>Odběratel</th><th>Částka</th></tr>`;
+  app.faktury.forEach(f=>{
+    html+=`<tr><td>${f.cislo}</td><td>${f.datum}</td><td>${f.odberatel}</td><td>${f.castka.toLocaleString()} Kč</td></tr>`;
+  });
+  html+=`</table><button class="btnPrimary" onclick="addFaktura()">➕ Vystavit fakturu</button></div>`;
+  return html;
+}
+function addFaktura(){
+  const cislo=prompt("Číslo faktury:","F2025-001");
+  const datum=prompt("Datum vystavení:","1. 1. 2025");
+  const odberatel=prompt("Odběratel:","Zákazník s.r.o.");
+  const castka=parseFloat(prompt("Částka Kč:","1000"))||0;
+  app.faktury.push({cislo,datum,odberatel,castka});
+  saveApp(); loadPage("faktury");
+  appendChat("AI","🧾 Faktura "+cislo+" byla vystavena.");
+}
+
+// ---------- MZDY ----------
+function renderMzdy(){
+  let html=`<div class="card"><h3>👨‍💼 Mzdy a zaměstnanci</h3>
+  <table class="table"><tr><th>Jméno</th><th>Pozice</th><th>Hrubá</th><th>Čistá</th></tr>`;
+  app.mzdy.forEach(z=>{
+    html+=`<tr><td>${z.jmeno}</td><td>${z.pozice}</td>
+    <td>${z.hruba.toLocaleString()} Kč</td><td>${z.cista.toLocaleString()} Kč</td></tr>`;
+  });
+  html+=`</table>
+  <button class="btnPrimary" onclick="addMzda()">➕ Přidat zaměstnance</button>
+  <button class="btnPrimary" onclick="exportMzdyPDF()">🖨️ Tisk výplatnic</button>
+  </div>`;
+  return html;
+}
+function addMzda(){
+  const jmeno=prompt("Jméno:"); if(!jmeno)return;
+  const pozice=prompt("Pozice:","Zaměstnanec");
+  const hruba=parseFloat(prompt("Hrubá mzda Kč:","30000"))||0;
+  const cista=hruba*0.74;
+  app.mzdy.push({jmeno,pozice,hruba,cista});
+  saveApp(); loadPage("mzdy");
+}
+function exportMzdyPDF(){
+  if(!window.jspdf){
+    const s=document.createElement("script");
+    s.src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js";
+    s.onload=exportMzdyPDF; document.body.appendChild(s); return;
+  }
+  const {jsPDF}=window.jspdf;
+  const doc=new jsPDF();
+  doc.setFont("helvetica","bold"); doc.setFontSize(16);
+  doc.text("Výplatnice – Roman F. Apps",15,20);
+  doc.setFontSize(11); doc.text(`Datum: ${new Date().toLocaleDateString()}`,15,28);
+  doc.line(10,32,200,32);
+  let y=40;
+  app.mzdy.forEach(z=>{
+    doc.text(`Jméno: ${z.jmeno}`,15,y);
+    doc.text(`Pozice: ${z.pozice}`,15,y+6);
+    doc.text(`Hrubá: ${z.hruba.toLocaleString()} Kč`,90,y);
+    doc.text(`Čistá: ${z.cista.toLocaleString()} Kč`,140,y);
+    y+=14; if(y>270){doc.addPage(); y=20;}
+  });
+  doc.text("Vygenerováno Účetnictví AI – Roman F. Apps",15,y+10);
+  doc.save("Vyplatnice.pdf");
+  appendChat("AI","🖨️ PDF výplatnice vygenerovány.");
+}
+
+// ---------- SKLAD + AI ANALÝZA ----------
+function renderSklad(){
+  let html=`<div class="card"><h3>📦 Sklad a majetek</h3>
+  <table class="table"><tr><th>Název</th><th>Množství</th><th>Cena/ks</th><th>Celkem</th></tr>`;
+  let celkem=0;
+  app.sklad.forEach(p=>{
+    const sum=p.mnozstvi*p.cena; celkem+=sum;
+    html+=`<tr><td>${p.nazev}</td><td>${p.mnozstvi}</td><td>${p.cena}</td><td>${sum}</td></tr>`;
+  });
+  html+=`</table>
+  <p><b>Celková hodnota zásob: ${celkem.toLocaleString()} Kč</b></p>
+  <button class="btnPrimary" onclick="addSklad()">➕ Přidat položku</button>
+  <button class="btnPrimary" onclick="analyzujSkladAI()">🤖 AI analýza skladu</button>
+  </div>`;
+  return html;
+}
+function addSklad(){
+  const nazev=prompt("Název položky:"); if(!nazev)return;
+  const mnozstvi=parseFloat(prompt("Množství:","1"))||1;
+  const cena=parseFloat(prompt("Cena/ks:","0"))||0;
+  app.sklad.push({nazev,mnozstvi,cena}); saveApp(); loadPage("sklad");
+}
+async function analyzujSkladAI(){
+  if(!app.openaiKey){appendChat("AI","🔑 Zadej nejprve OpenAI klíč v Nastavení."); return;}
+  if(!app.sklad.length){appendChat("AI","📦 Sklad je prázdný."); return;}
+  const popis=app.sklad.map(p=>`${p.nazev}: ${p.mnozstvi} ks × ${p.cena} Kč`).join("\n");
+  appendChat("AI","🤖 Analyzuji sklad...");
+  try{
+    const resp=await fetch("https://api.openai.com/v1/chat/completions",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","Authorization":"Bearer "+app.openaiKey},
+      body:JSON.stringify({
+        model:"gpt-4o-mini",
+        messages:[
+          {role:"system",content:"Jsi analytik zásob. Zhodnoť zásoby a doporuč optimalizaci."},
+          {role:"user",content:popis}
+        ]
+      })
+    });
+    const data=await resp.json();
+    const msg=data.choices?.[0]?.message?.content||"Nelze analyzovat.";
+    appendChat("AI","📊 AI analýza skladu:\n"+msg);
+  }catch{appendChat("AI","❌ Chyba při AI analýze.");}
+}
+</script><script>
+// ---------- DPH ----------
+function renderDPH(){
+  let html=`<div class="card"><h3>💰 DPH – evidence</h3>
+  <table class="table"><tr><th>Typ</th><th>Datum</th><th>Základ</th><th>DPH (21 %)</th></tr>`;
+  let celkemZ=0, celkemD=0;
+  app.denik.forEach(z=>{
+    if(z.text.toLowerCase().includes("prodej")){celkemD+=z.castka*0.21;}
+    if(z.text.toLowerCase().includes("nákup")){celkemZ+=z.castka*0.21;}
+  });
+  html+=`</table>
+  <p>Vydané DPH: <b>${celkemD.toLocaleString()} Kč</b></p>
+  <p>Přijaté DPH: <b>${celkemZ.toLocaleString()} Kč</b></p>
+  <p><b>Rozdíl k odvedení: ${(celkemD-celkemZ).toLocaleString()} Kč</b></p>
+  <button class="btnPrimary" onclick="exportDPHPDF()">📄 Export DPH PDF</button>
+  </div>`;
+  return html;
+}
+function exportDPHPDF(){
+  if(!window.jspdf){
+    const s=document.createElement("script");
+    s.src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js";
+    s.onload=exportDPHPDF;document.body.appendChild(s);return;
+  }
+  const {jsPDF}=window.jspdf;
+  const doc=new jsPDF();
+  doc.setFont("helvetica","bold");doc.setFontSize(16);
+  doc.text("DPH přehled – Roman F. Apps",15,20);
+  doc.setFontSize(11);
+  doc.text(`Datum: ${new Date().toLocaleDateString()}`,15,28);
+  let vyd=0, prij=0;
+  app.denik.forEach(z=>{
+    if(z.text.toLowerCase().includes("prodej")) vyd+=z.castka*0.21;
+    if(z.text.toLowerCase().includes("nákup")) prij+=z.castka*0.21;
+  });
+  doc.text(`Vydané DPH: ${vyd.toLocaleString()} Kč`,15,45);
+  doc.text(`Přijaté DPH: ${prij.toLocaleString()} Kč`,15,52);
+  doc.text(`Rozdíl k odvedení: ${(vyd-prij).toLocaleString()} Kč`,15,59);
+  doc.save("DPH_prehled.pdf");
+  appendChat("AI","💰 DPH PDF bylo vygenerováno.");
+}
+
+// ---------- ROZPOČET ----------
+function renderRozpocet(){
+  let prijmy=0,vydaje=0;
+  app.denik.forEach(z=>{
+    if(z.dal==="602")prijmy+=z.castka;
+    if(z.md==="501")vydaje+=z.castka;
+  });
+  const rozdil=prijmy-vydaje;
+  return `<div class="card"><h3>📊 Rozpočet</h3>
+  <p>Plán příjmů: <b>${prijmy.toLocaleString()} Kč</b></p>
+  <p>Plán výdajů: <b>${vydaje.toLocaleString()} Kč</b></p>
+  <p>Rozdíl: <b>${rozdil.toLocaleString()} Kč</b></p>
+  <button class="btnPrimary" onclick="exportBudgetPDF()">📄 Export rozpočtu</button>
+  </div>`;
+}
+function exportBudgetPDF(){
+  if(!window.jspdf){
+    const s=document.createElement("script");
+    s.src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js";
+    s.onload=exportBudgetPDF;document.body.appendChild(s);return;
+  }
+  const {jsPDF}=window.jspdf;
+  const doc=new jsPDF();
+  doc.setFont("helvetica","bold");doc.setFontSize(16);
+  doc.text("Rozpočet – Roman F. Apps",15,20);
+  doc.setFontSize(11);
+  let prijmy=0,vydaje=0;
+  app.denik.forEach(z=>{
+    if(z.dal==="602")prijmy+=z.castka;
+    if(z.md==="501")vydaje+=z.castka;
+  });
+  doc.text(`Příjmy: ${prijmy.toLocaleString()} Kč`,15,45);
+  doc.text(`Výdaje: ${vydaje.toLocaleString()} Kč`,15,52);
+  doc.text(`Rozdíl: ${(prijmy-vydaje).toLocaleString()} Kč`,15,59);
+  doc.save("Rozpocet.pdf");
+  appendChat("AI","📄 Rozpočet exportován do PDF.");
+}
+
+// ---------- REPORTY ----------
+function renderReporty(){
+  const celkoveMzdy=app.mzdy.reduce((a,b)=>a+b.cista,0);
+  const celkemFaktury=app.faktury.reduce((a,b)=>a+b.castka,0);
+  return `<div class="card"><h3>🧮 Souhrnné reporty</h3>
+  <p>📗 Zápisy v deníku: <b>${app.denik.length}</b></p>
+  <p>🧾 Faktury celkem: <b>${celkemFaktury.toLocaleString()} Kč</b></p>
+  <p>👨‍💼 Mzdy celkem: <b>${celkoveMzdy.toLocaleString()} Kč</b></p>
+  <button class="btnPrimary" onclick="exportReportPDF()">📄 Exportovat souhrn</button>
+  </div>`;
+}
+function exportReportPDF(){
+  if(!window.jspdf){
+    const s=document.createElement("script");
+    s.src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js";
+    s.onload=exportReportPDF;document.body.appendChild(s);return;
+  }
+  const {jsPDF}=window.jspdf;
+  const doc=new jsPDF();
+  doc.setFont("helvetica","bold");doc.setFontSize(16);
+  doc.text("Souhrnný report – Roman F. Apps",15,20);
+  doc.setFontSize(11);
+  doc.text(`Datum: ${new Date().toLocaleDateString()}`,15,28);
+  const mzdy=app.mzdy.reduce((a,b)=>a+b.cista,0);
+  const fakt=app.faktury.reduce((a,b)=>a+b.castka,0);
+  doc.text(`Počet zápisů v deníku: ${app.denik.length}`,15,45);
+  doc.text(`Celkem faktur: ${fakt.toLocaleString()} Kč`,15,52);
+  doc.text(`Mzdy celkem: ${mzdy.toLocaleString()} Kč`,15,59);
+  doc.save("Souhrnny_report.pdf");
+  appendChat("AI","📊 Report exportován do PDF.");
+}
+
+// ---------- NASTAVENÍ ----------
+function renderNastaveni(){
+  return `<div class="card"><h3>⚙️ Nastavení a licence</h3>
+  <p>Zadej svůj OpenAI klíč pro AI funkce:</p>
+  <input type="password" id="apiKeyInput" value="${app.openaiKey||""}" placeholder="sk-..." style="width:80%;padding:6px;border:1px solid #ccc;border-radius:6px;">
+  <button class="btnPrimary" onclick="ulozKlic()">💾 Uložit klíč</button>
+  <hr>
+  <button class="btnPrimary" style="background:#ff3b30" onclick="resetData()">🗑️ Resetovat data</button>
+  </div>`;
+}
+function ulozKlic(){
+  const v=document.getElementById("apiKeyInput").value.trim();
+  app.openaiKey=v; saveApp();
+  appendChat("AI","🔑 Klíč OpenAI uložen.");
+}
+function resetData(){
+  if(confirm("Opravdu chceš všechna data vymazat?")){
+    localStorage.removeItem("uctoAI2025");
+    location.reload();
+  }
+}
+</script><script>
+// ====================== PDF ŠABLONY (FAKTURY + VÝPLATNICE) ======================
+
+// ---------- PROFESIONÁLNÍ PDF FAKTURA ----------
+function exportFakturaPDF(index){
+  if(!window.jspdf){
+    const s=document.createElement("script");
+    s.src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js";
+    s.onload=()=>exportFakturaPDF(index);
+    document.body.appendChild(s);
+    return;
+  }
+  const { jsPDF } = window.jspdf;
+  const f = app.faktury[index];
+  if(!f){appendChat("AI","❌ Faktura nenalezena.");return;}
+
+  const doc = new jsPDF({orientation:"portrait",unit:"mm",format:"a4"});
+  const modra = [0,122,255];
+  doc.setFillColor(...modra); doc.rect(0,0,210,40,"F");
+
+  doc.setTextColor(255,255,255);
+  doc.setFont("helvetica","bold");
+  doc.setFontSize(20);
+  doc.text("FAKTURA",15,20);
+  doc.setFontSize(12);
+  doc.text("Roman F. Apps | Účetnictví AI",15,30);
+
+  doc.setTextColor(0,0,0);
+  doc.setFontSize(11);
+  doc.text(`Číslo faktury: ${f.cislo}`,15,55);
+  doc.text(`Datum vystavení: ${f.datum}`,15,62);
+  doc.text(`Odběratel: ${f.odberatel}`,15,69);
+
+  doc.line(10,75,200,75);
+  doc.text("Položka",15,83);
+  doc.text("Cena (Kč)",160,83);
+  doc.line(10,86,200,86);
+
+  doc.text("Zboží / služba",15,94);
+  doc.text(f.castka.toLocaleString(),160,94);
+  doc.line(10,100,200,100);
+
+  doc.text("Součet bez DPH:",120,115);
+  doc.text(f.castka.toLocaleString()+" Kč",160,115);
+  doc.text("DPH 21 %:",120,122);
+  doc.text((f.castka*0.21).toFixed(2)+" Kč",160,122);
+  doc.text("Celkem k úhradě:",120,129);
+  doc.setFont("helvetica","bold");
+  doc.text((f.castka*1.21).toFixed(2)+" Kč",160,129);
+
+  doc.setFont("helvetica","normal");
+  doc.text("Údaje pro platbu:",15,145);
+  doc.text("Č. účtu: 123456789/0100",15,152);
+  doc.text("Variabilní symbol: "+f.cislo.replace(/\D/g,""),15,159);
+
+  doc.setFontSize(10);
+  doc.text("Vystavil: Roman F. Apps – Účetnictví AI",15,275);
+  doc.save(`Faktura_${f.cislo}.pdf`);
+  appendChat("AI","📄 Faktura "+f.cislo+" exportována do PDF.");
+}
+
+// ---------- PROFESIONÁLNÍ PDF VÝPLATNICE ----------
+function exportVyplatnicePDF(index){
+  if(!window.jspdf){
+    const s=document.createElement("script");
+    s.src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js";
+    s.onload=()=>exportVyplatnicePDF(index);
+    document.body.appendChild(s);
+    return;
+  }
+  const { jsPDF } = window.jspdf;
+  const z = app.mzdy[index];
+  if(!z){appendChat("AI","❌ Zaměstnanec nenalezen.");return;}
+
+  const doc = new jsPDF();
+  const modra=[0,122,255];
+  doc.setFillColor(...modra); doc.rect(0,0,210,30,"F");
+  doc.setTextColor(255,255,255);
+  doc.setFont("helvetica","bold");
+  doc.setFontSize(18);
+  doc.text("VÝPLATNICE",15,18);
+
+  doc.setFontSize(12);
+  doc.setTextColor(0,0,0);
+  doc.text(`Jméno: ${z.jmeno}`,15,45);
+  doc.text(`Pozice: ${z.pozice}`,15,52);
+  doc.text(`Hrubá mzda: ${z.hruba.toLocaleString()} Kč`,15,62);
+  doc.text(`Čistá mzda: ${z.cista.toLocaleString()} Kč`,15,69);
+  doc.text(`Měsíc: ${new Date().toLocaleDateString("cs-CZ",{month:"long",year:"numeric"})}`,15,78);
+
+  doc.setDrawColor(...modra);
+  doc.line(10,85,200,85);
+  doc.setFontSize(10);
+  doc.text("Vystavil: Roman F. Apps | Účetnictví AI",15,275);
+
+  doc.save(`Vyplatnice_${z.jmeno}.pdf`);
+  appendChat("AI","🖨️ Výplatnice "+z.jmeno+" byla vygenerována.");
+}
+</script>
